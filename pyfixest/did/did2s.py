@@ -229,6 +229,20 @@ def _did2s_estimate(
 
     # demean data
     Y_hat = fit1.predict(newdata=data)
+
+    nan_mask = np.isnan(Y_hat)
+    if nan_mask.any():
+        n_nan = int(nan_mask.sum())
+        raise ValueError(
+            f"The first-stage model produced {n_nan} NaN prediction(s) for "
+            "observations in the full dataset. This typically happens when some "
+            "unit-period combinations appear only in the treated subsample and "
+            "the corresponding fixed effects cannot be estimated from untreated "
+            f"observations alone. Ensure that every level of the fixed effects "
+            f"in '{_first_stage}' is represented in the untreated subsample "
+            f"(rows where {treatment!r} is False)."
+        )
+
     _first_u = data[f"{yname}"].to_numpy().flatten() - Y_hat
     data[f"{yname}_hat"] = _first_u
 

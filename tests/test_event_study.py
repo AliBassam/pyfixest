@@ -4,6 +4,7 @@ import pytest
 
 import pyfixest as pf
 from pyfixest.did.estimation import did2s, event_study
+from pyfixest.did.did2s import _did2s_estimate
 
 
 @pytest.fixture
@@ -213,4 +214,36 @@ def test_event_study_unsupported_estimator(data):
             tname="year",
             gname="g",
             estimator="unsupported",  # Unsupported estimator
+        )
+
+
+def test_did2s_nan_prediction_raises_clear_error():
+    """
+    did2s raises a clear ValueError when first-stage predictions contain NaN.
+
+    This occurs when some unit-period combinations in the full dataset do not
+    appear in the untreated subsample, so the first stage cannot estimate those
+    fixed effects.  Previously, the shape mismatch only surfaced as a cryptic
+    broadcast ValueError deep inside _did2s_vcov (issue #1244).
+    """
+    rng = np.random.default_rng(0)
+    # Unit 2 is always treated — it never appears in the untreated subsample,
+    # so the first-stage model cannot estimate its unit fixed effect and
+    # predict() returns NaN for those rows.
+    data = pd.DataFrame(
+        {
+            "unit": [0] * 4 + [1] * 4 + [2] * 4,
+            "time": list(range(4)) * 3,
+            "y": rng.standard_normal(12),
+            "treated": [False] * 4 + [False] * 4 + [True] * 4,
+        }
+    )
+
+    with pytest.raises(ValueError, match="NaN prediction"):
+        _did2s_estimate(
+            data=data.copy(),
+            yname="y",
+            _first_stage="~0|unit+time",
+            _second_stage="~treated",
+            treatment="treated",
         )
